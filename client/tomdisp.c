@@ -20,6 +20,7 @@
 #include <termios.h>
 #include <time.h>
 #include <linux/soundcard.h>
+#include <signal.h>
 
 /* 2.6.13 headers lack these */
 #ifndef EVIOCGABS
@@ -110,7 +111,7 @@ static void send_tap(int cs, int rx, int ry){
 
 static void handle_touch(int cs){
     struct input_event ev;
-    static int down=0, sx=0, sy=0;
+    static int down=0, sx=0, sy=0, tx=0, ty=0;
     static struct timeval tp;
     while (read(touch_fd, &ev, sizeof(ev)) == (ssize_t)sizeof(ev)){
         if (ev.type != EV_ABS) continue;
@@ -118,12 +119,14 @@ static void handle_touch(int cs){
         else if (ev.code == ABS_Y) sy = ev.value;
         else if (ev.code == 24 /* ABS_PRESSURE */){
             if (ev.value > 0){
-                if (!down){ down = 1; gettimeofday(&tp, NULL); }
+                if (!down){ down = 1; tx = sx; ty = sy; gettimeofday(&tp, NULL); }
             } else if (down){
                 struct timeval tn; double dt;
                 down = 0; gettimeofday(&tn, NULL);
                 dt = (tn.tv_sec - tp.tv_sec) + (tn.tv_usec - tp.tv_usec)/1000000.0;
-                if (dt < 0.8) send_tap(cs, sx, sy);
+                /* use the pen-down point: the last sample drifts while the
+                   finger settles, which made taps land on the wrong row. */
+                if (dt < 0.8) send_tap(cs, tx, ty);
             }
         }
     }
@@ -143,6 +146,7 @@ static int read_full(int fd, unsigned char *buf, long n){
 }
 
 int main(int argc, char **argv){
+    signal(SIGPIPE, SIG_IGN);
     const char *mode = argc>1 ? argv[1] : "info";
     int need_fb = !strcmp(mode,"info") || !strcmp(mode,"test") || !strcmp(mode,"serve");
     if (need_fb && open_fb()) return 1;
@@ -323,9 +327,13 @@ int main(int argc, char **argv){
         touch_fd = open_touch();
         long want = (long)f.line_length * v.yres;
         unsigned char *buf = malloc(want);
+        if (!buf){ perror("malloc"); return 1; }
         while (1){
             int cs = accept(ls, NULL, NULL);
             if (cs < 0) continue;
+            struct timeval tv = { 10, 0 };
+            setsockopt(cs, SOL_SOCKET, SO_RCVTIMEO, &tv, sizeof(tv));
+            setsockopt(cs, SOL_SOCKET, SO_SNDTIMEO, &tv, sizeof(tv));
             /* handshake: send geometry */
             unsigned short hdr[6] = { v.xres, v.yres, v.bits_per_pixel, f.line_length, 0, 0 };
             write(cs, hdr, sizeof(hdr));

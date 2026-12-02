@@ -74,6 +74,9 @@ server/     dashboard.py       Pi renderer/streamer (PIL + numpy), touch handlin
                                Immich, radio, auto-recovery
             ttdisplay.service  systemd unit
             immich.env.example example environment file
+scripts/    tt-nightly-reboot.py optional nightly software reboot
+systemd/    ttnightly.service   unit + timer for the nightly reboot
+            ttnightly.timer
 firmware/   init               initramfs /init (RAM-only; see notes)
             mktt.c             packs (initramfs, zImage) -> ttsystem (TTBL)
             mkttimage-orig.c   upstream OpenTom packer (reference)
@@ -207,7 +210,10 @@ line_length, 0, 0`.
 ### Touch (TomTom → Pi, same socket)
 
 A tap is sent as `u32 magic = 0x43554F54` ("TOUC"), `u32 x`, `u32 y` (screen
-coordinates, axes already calibrated/inverted in `tomdisp`).
+coordinates, axes already calibrated/inverted in `tomdisp`). `tomdisp` reports
+the **pen-down** sample: the last sample drifts while the finger settles and
+made taps land on the wrong row. Raw extents can be overridden with
+`TT_XLO/TT_XHI/TT_YLO/TT_YHI` (both axes are inverted on this panel).
 
 ### Audio (TCP :5556, Pi → TomTom)
 
@@ -219,9 +225,18 @@ applies the volume as a software gain.
 * **Heartbeat** every 5 s on the display socket, so the TomTom's single-client
   server notices dead connections.
 * **Full redraw every 30 s** (also clears any stray console text).
+* **Socket timeouts + `SIGPIPE` ignored** in `serve`/`play`: a dead link cannot
+  block the single-client server forever; it drops the client and accepts again.
 * **Auto-recovery**: if connect/handshake fails, the Pi opens a telnet session to
   the TomTom and restarts `serve` + `play`, then reconnects. `usb0` is re-raised
   by `ExecStartPre` on every service start.
+* **On-device `memguard`**: pets the S3C2410 hardware watchdog every 5 s and
+  reboots the TomTom if `MemFree` stays under 4 MB (three samples). If
+  `memguard` itself stops, the hardware watchdog resets the SoC. `/tmp` is an
+  8 MB tmpfs so a runaway log cannot eat the 64 MB RAM.
+* **Optional nightly reboot**: `scripts/tt-nightly-reboot.py` (systemd timer in
+  `systemd/`) sends `busybox reboot` at 04:00, a cheap way to clear any slow
+  leak while the device is idle.
 * Unplug/replug the USB and the dashboard comes back in ~15–30 s.
 
 ## Known limitations

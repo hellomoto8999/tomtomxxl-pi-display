@@ -1,0 +1,8 @@
+[Unit]
+Description=Nightly software reboot of the TomTom display
+
+[Service]
+Type=oneshot
+User=pi
+Environment=TT_IP=10.13.37.10
+ExecStart=/usr/bin/python3 /home/pi/tomtom-pi-display/scripts/tt-nightly-reboot.py

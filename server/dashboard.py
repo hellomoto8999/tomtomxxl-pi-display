@@ -45,13 +45,13 @@ M, RM, RX = S(20), S(460), S(340)
 VX = RM - S(84)          # narrower rail for CPU/RAM/TEMP only
 
 def light_hit():
-    return (RX, S(150), RM, S(186))
+    return (RX, S(150), W, S(186))
 
 def volume_hit():
-    return (RX, S(186), RM, S(222))
+    return (RX, S(186), W, S(222))
 
 def radio_hit():
-    return (RX, S(222), RM, S(258))
+    return (RX, S(222), W, S(258))
 
 # Palette: warm bone and amber on ink. Amber keeps night vision intact at the
 # dim backlight level and reads without glare against the 480x272 panel.
@@ -62,6 +62,12 @@ CORAL = (255, 106, 84)
 DAY_FROM, DAY_TO = 7, 19
 BRIGHT_DAY = 100
 BRIGHT_NIGHT = int(os.environ.get("BRIGHT_NIGHT", "10"))
+
+# Touch calibration for this panel: the raw Y axis is slightly compressed, so
+# taps on the VOL row were landing on RADIO. Measured from corner taps; apply
+# before the hit tests.
+TOUCH_Y_SCALE = 0.934
+TOUCH_Y_OFFSET = 4.8
 
 INK_PAL = dict(primary=BONE, dim=(143, 154, 167), rule=(52, 62, 72),
                track=(47, 56, 67), pill=(15, 19, 25), edge=(48, 58, 68))
@@ -359,10 +365,13 @@ class Radio:
                     d = np.clip(a, -32768, 32767).astype('<i2').tobytes()
                 self.sock.sendall(d)
         except Exception as e:
-            print(f"radio: {e}", flush=True)
+            if self.playing:
+                print(f"radio: {e}", flush=True)
         self.stop()
 
     def stop(self):
+        if not self.playing:
+            return
         self.playing = False
         try:
             if self.proc: self.proc.kill()
@@ -485,20 +494,21 @@ def main():
 
     def on_touch(x, y):
         nonlocal manual, dirty, volume
+        y = int(round(y * TOUCH_Y_SCALE + TOUCH_Y_OFFSET))
         print(f"tap {x},{y}", flush=True)
         if RADIO_HIT[0] <= x < RADIO_HIT[2] and RADIO_HIT[1] <= y < RADIO_HIT[3]:
             radio.toggle()
             dirty = True
             return
         if VOLUME_HIT[0] <= x < VOLUME_HIT[2] and VOLUME_HIT[1] <= y < VOLUME_HIT[3]:
-            mid = (VOLUME_HIT[0] + VOLUME_HIT[2]) // 2
+            mid = (RX + RM) // 2
             volume = max(0, min(100, volume + (10 if x >= mid else -10)))
             radio.volume = volume
             print(f"volume -> {volume}", flush=True)
             dirty = True
             return
         if LIGHT_HIT[0] <= x < LIGHT_HIT[2] and LIGHT_HIT[1] <= y < LIGHT_HIT[3]:
-            mid = (LIGHT_HIT[0] + LIGHT_HIT[2]) // 2
+            mid = (RX + RM) // 2
             cur = eff_level()
             i = LEVELS.index(cur) if cur in LEVELS else 0
             i = min(len(LEVELS) - 1, i + 1) if x >= mid else max(0, i - 1)

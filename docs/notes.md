@@ -98,3 +98,35 @@ is wiped — use a persistent nmcli connection.
 
 `/sys/class/backlight/s3c/brightness`, 0–100. No RTC on the device, so schedule
 it from the Pi (which has the correct time).
+
+## Runtime reliability: memory guard + hardware watchdog
+
+A 7-day run (2026-12-02) ended with the userspace hung: the dashboard lost the
+link at 05:21, `serve` kept the dead client open (no socket timeout) and held
+`/dev/fb0`, `play` was gone and telnet accepted but could not spawn a shell
+(memory exhaustion). Fixes baked into the firmware:
+
+* `serve` sets `SO_RCVTIMEO`/`SO_SNDTIMEO` (10 s) on the client and ignores
+  `SIGPIPE`, so a dead link cannot block it forever; `play` survives a client
+  disconnect for the same reason.
+* `memguard` (`client/memguard.c`) pets `/dev/watchdog` every 5 s and reads
+  `/proc/meminfo` every ~60 s: three consecutive samples below 4 MB trigger a
+  clean `reboot(RB_AUTOBOOT)`. If `memguard` itself stops, the S3C2410 hardware
+  watchdog resets the SoC (`CONFIG_S3C2410_WATCHDOG=y`,
+  `mknod /dev/watchdog c 10 130`).
+* `/tmp` is a tmpfs limited to 8 MB, so a runaway log cannot eat the 64 MB RAM.
+* Do not leave diagnostic loggers (e.g. an evdev dump) running in production.
+
+The TomTom has a battery: cutting USB VBUS does **not** power it off. A
+software `busybox reboot` works while userspace is alive; a hung device needs
+the power button (hold ~10 s). `scripts/tt-nightly-reboot.py` (systemd timer at
+04:00) is an optional preventive software reboot.
+
+## Flashing the internal FAT from the running system
+
+Mounting the FAT at runtime can hang the userspace on `sync` (the MMC/FAT
+driver stalls). The data usually reaches the flash, but the device then needs a
+power cycle. For updates, prefer the bootloader mass-storage mode; if you write
+from the running system, verify the file size before the power cycle and keep
+`ttsystem.orig` on the device.
+
