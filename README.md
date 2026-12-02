@@ -74,9 +74,6 @@ server/     dashboard.py       Pi renderer/streamer (PIL + numpy), touch handlin
                                Immich, radio, auto-recovery
             ttdisplay.service  systemd unit
             immich.env.example example environment file
-scripts/    tt-nightly-reboot.py optional nightly software reboot
-systemd/    ttnightly.service   unit + timer for the nightly reboot
-            ttnightly.timer
 firmware/   init               initramfs /init (RAM-only; see notes)
             mktt.c             packs (initramfs, zImage) -> ttsystem (TTBL)
             mkttimage-orig.c   upstream OpenTom packer (reference)
@@ -231,12 +228,15 @@ applies the volume as a software gain.
   the TomTom and restarts `serve` + `play`, then reconnects. `usb0` is re-raised
   by `ExecStartPre` on every service start.
 * **On-device `memguard`**: pets the S3C2410 hardware watchdog every 5 s and
-  reboots the TomTom if `MemFree` stays under 4 MB (three samples). If
-  `memguard` itself stops, the hardware watchdog resets the SoC. `/tmp` is an
-  8 MB tmpfs so a runaway log cannot eat the 64 MB RAM.
-* **Optional nightly reboot**: `scripts/tt-nightly-reboot.py` (systemd timer in
-  `systemd/`) sends `busybox reboot` at 04:00, a cheap way to clear any slow
-  leak while the device is idle.
+  triggers a last-resort reboot if `MemFree` stays under 4 MB (three samples).
+  If `memguard` itself stops, the hardware watchdog resets the SoC. `/tmp` is
+  mounted with `size=8M` (best effort on this kernel) so a runaway log cannot
+  eat the 64 MB RAM.
+* **No software reboots**: `busybox reboot -f` works but leaves the USB UDC
+  dead on the next boot ("loading usb gadget"); only a cold power cycle
+  recovers. Do not schedule nightly reboots.
+* **Console cursor hidden** by `/init` (`/dev/tty0` + `\033[?25l`), so it does
+  not blink over the dashboard.
 * Unplug/replug the USB and the dashboard comes back in ~15–30 s.
 
 ## Known limitations

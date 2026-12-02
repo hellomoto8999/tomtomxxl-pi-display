@@ -111,16 +111,22 @@ link at 05:21, `serve` kept the dead client open (no socket timeout) and held
   disconnect for the same reason.
 * `memguard` (`client/memguard.c`) pets `/dev/watchdog` every 5 s and reads
   `/proc/meminfo` every ~60 s: three consecutive samples below 4 MB trigger a
-  clean `reboot(RB_AUTOBOOT)`. If `memguard` itself stops, the S3C2410 hardware
-  watchdog resets the SoC (`CONFIG_S3C2410_WATCHDOG=y`,
-  `mknod /dev/watchdog c 10 130`).
-* `/tmp` is a tmpfs limited to 8 MB, so a runaway log cannot eat the 64 MB RAM.
+  last-resort `reboot(RB_AUTOBOOT)`. On this board a software reboot can leave
+  the USB UDC dead (see below), so treat it as a last resort. If `memguard`
+  itself stops, the S3C2410 hardware watchdog resets the SoC
+  (`CONFIG_S3C2410_WATCHDOG=y`, `mknod /dev/watchdog c 10 130`).
+* `/tmp` is mounted with `size=8M` (best effort; this kernel does not show the
+  option in `/proc/mounts`), so a runaway log cannot eat the 64 MB RAM.
 * Do not leave diagnostic loggers (e.g. an evdev dump) running in production.
 
-The TomTom has a battery: cutting USB VBUS does **not** power it off. A
-software `busybox reboot` works while userspace is alive; a hung device needs
-the power button (hold ~10 s). `scripts/tt-nightly-reboot.py` (systemd timer at
-04:00) is an optional preventive software reboot.
+The TomTom has a battery: cutting USB VBUS does **not** power it off. Plain
+`busybox reboot` only signals init and does nothing here; `busybox reboot -f`
+does reboot, but on this board it leaves the USB UDC in a bad state: the next
+boot hangs on "loading usb gadget" and only a **cold power cycle** (hold the
+button ~10 s) recovers. Do **not** schedule software reboots.
+
+The fbcon cursor is hidden from `/init` (creates `/dev/tty0`, sends
+`\033[?25l`); otherwise it blinks over the dashboard.
 
 ## Flashing the internal FAT from the running system
 

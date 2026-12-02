@@ -13,6 +13,7 @@ mkdir -p /dev/pts /dev/shm
 mount -t devpts none /dev/pts 2>/dev/null
 mount -t tmpfs none /dev/shm 2>/dev/null
 mknod /dev/watchdog c 10 130 2>/dev/null
+mknod /dev/tty0 c 4 0 2>/dev/null
 
 echo "[init] loading USB gadget..."
 insmod /lib/modules/2.6.13/kernel/drivers/usb/gadget/s3c24xx_udc.ko
@@ -30,4 +31,6 @@ echo "[init] starting display + audio"
 /bin/memguard 4096 >/tmp/memguard.log 2>&1 &
 
 echo "[init] ready: usb0=10.13.37.10, display :5555, audio :5556"
+# hide the fbcon cursor so it does not blink over the dashboard
+busybox echo -e '\033[?25l' > /dev/tty0 2>/dev/null
 exec telnetd -F -l /bin/sh
