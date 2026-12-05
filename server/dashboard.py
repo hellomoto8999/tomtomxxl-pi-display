@@ -19,6 +19,13 @@ IMMICH_ON = bool(IMMICH_URL and IMMICH_KEY)
 IMMICH_INTERVAL = float(os.environ.get("IMMICH_INTERVAL", "10"))
 PHOTO_FIT = os.environ.get("PHOTO_FIT", "blur")   # contain | blur | cover
 
+# Optional single-sensor view (Home Assistant). Generic: configure via env.
+HA_URL = os.environ.get("HA_URL", "").rstrip("/")
+HA_ENTITY = os.environ.get("HA_ENTITY", "")
+HA_TOKEN_FILE = os.environ.get("HA_TOKEN_FILE", os.path.expanduser("~/.config/ha_token"))
+HA_ONLY = os.environ.get("HA_ONLY", "0") == "1" and bool(HA_URL and HA_ENTITY)
+HA_POLL = float(os.environ.get("HA_POLL", "15"))
+
 FONT_FILES = ["/usr/share/fonts/opentype/urw-base35/NimbusSans-Bold.otf",
               "/usr/share/fonts/truetype/liberation/LiberationSans-Bold.ttf",
               "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"]
@@ -445,7 +452,113 @@ def open_fb():
                 restart_display_server()
             time.sleep(2)
 
+def ha_sensor():
+    tok = os.environ.get("HA_TOKEN", "")
+    if not tok:
+        try:
+            with open(HA_TOKEN_FILE) as f:
+                tok = f.read().strip()
+        except OSError:
+            pass
+    if not tok:
+        return None, "", HA_ENTITY
+    try:
+        r = requests.get(f"{HA_URL}/api/states/{HA_ENTITY}",
+                         headers={"Authorization": f"Bearer {tok}"}, timeout=5)
+        j = r.json()
+        a = j.get("attributes") or {}
+        return j.get("state"), a.get("unit_of_measurement", ""), a.get("friendly_name", HA_ENTITY)
+    except Exception as e:
+        print(f"ha: {e}", flush=True)
+        return None, "", HA_ENTITY
+
+def render_sensor(value, unit, name):
+    im = Image.new("RGB", (W, H), INK)
+    d = ImageDraw.Draw(im)
+    txt = value if value not in (None, "") else "—"
+    size = S(110) if len(txt) <= 4 else S(84) if len(txt) <= 6 else S(60)
+    d.text((W // 2, H // 2 + S(8)), txt, font=font(size), fill=BONE, anchor="mm")
+    if unit:
+        d.text((W // 2, H // 2 + S(66)), unit, font=font(S(26)), fill=AMBER, anchor="mm")
+    d.text((W // 2, S(18)), name[:44], font=font(S(9)),
+           fill=INK_PAL["dim"], anchor="mm")
+    return im
+
+def ha_loop(s, xres, yres):
+    sched = backlight_level()
+    try:
+        s.sendall(struct.pack("<I", 0xFFFFFFFF) + bytes([1, int(sched)]))
+    except OSError:
+        return
+    print(f"ha-only: {HA_ENTITY}", flush=True)
+    val, unit, name = None, "", HA_ENTITY
+    frame_prev = None; last_full = 0.0; next_hb = 0.0
+    next_poll = 0.0; next_sched = 0.0; dirty = True; rxbuf = b""
+    while True:
+        now = time.time()
+        if now >= next_poll:
+            nv, nu, nn = ha_sensor()
+            if (nv, nu) != (val, unit):
+                val, unit, name = nv, nu, nn
+                dirty = True
+                print(f"ha: {name} = {val} {unit}", flush=True)
+            next_poll = now + HA_POLL
+        if now >= next_sched:
+            sch = backlight_level()
+            if sch != sched:
+                try:
+                    s.sendall(struct.pack("<I", 0xFFFFFFFF) + bytes([1, int(sch)]))
+                except OSError:
+                    return
+                sched = sch
+            next_sched = now + 60
+        if now - last_full > 30:
+            frame_prev = None; last_full = now
+        if now >= next_hb:
+            try:
+                s.sendall(struct.pack("<I", 0xFFFFFFFF) + bytes([0, 0]))
+            except OSError:
+                return
+            next_hb = now + 5.0
+        if dirty or frame_prev is None:
+            frame = pack565(render_sensor(val, unit, name))
+            try:
+                if frame_prev is None:
+                    s.sendall(full_msg(frame))
+                else:
+                    msg, _ = delta_msg(frame, frame_prev)
+                    if msg:
+                        s.sendall(msg)
+            except OSError:
+                return
+            frame_prev = frame; dirty = False
+        r, _, _ = select.select([s], [], [], 0.5)
+        if r:
+            data = s.recv(4096)
+            if not data:
+                return
+            rxbuf += data
+            while len(rxbuf) >= 12:
+                rxbuf = rxbuf[12:]   # ignore taps in single-sensor mode
+
+def run_ha_only():
+    while True:
+        s, (xres, yres, bpp, line, _, _) = open_fb()
+        try:
+            ha_loop(s, xres, yres)
+        except OSError:
+            pass
+        print("ha-only: link lost, reconnecting", flush=True)
+        try:
+            s.close()
+        except OSError:
+            pass
+        time.sleep(2)
+
 def main():
+    if HA_ONLY:
+        run_ha_only()
+        return
     fps = float(sys.argv[1]) if len(sys.argv) > 1 else 1.0
     s, (xres, yres, bpp, line, _, _) = open_fb()
     print(f"TomTom fb: {xres}x{yres} {bpp}bpp line={line}", flush=True)

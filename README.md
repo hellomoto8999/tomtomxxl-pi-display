@@ -40,6 +40,8 @@ LIGHT / VOLUME / RADIO controls.*
   `VOLUME` rows have `−` / `+` zones, `RADIO` toggles an internet radio.
 * **Internet radio** (e.g. Radio Deejay): the Pi decodes the stream with `ffmpeg`
   and streams raw PCM to the TomTom; the volume is a software gain in 10 % steps.
+* **Single-sensor mode** (optional): replaces the dashboard with one Home
+  Assistant entity (e.g. a temperature), polled every `HA_POLL` seconds.
 * **Resilience**: heartbeat + automatic recovery. If USB is unplugged and
   replugged, the Pi brings `usb0` back up, detects the stale connection, restarts
   the TomTom's display server over telnet and resumes.
@@ -187,7 +189,21 @@ PHOTO_FIT=blur               # blur | contain | cover
 BRIGHT_NIGHT=10
 STATS_EVERY=5
 RADIO_URL=https://.../master_ma.m3u8
+
+# optional: single Home Assistant entity view
+HA_ONLY=0                    # 1 = only the sensor below, no dashboard
+HA_URL=http://homeassistant.local:8123
+HA_ENTITY=sensor.example_temperature
+HA_TOKEN_FILE=/home/pi/.config/ha_token
+HA_POLL=15
 ```
+
+### Single-sensor mode (Home Assistant)
+
+With `HA_ONLY=1` the Pi polls `HA_ENTITY` through the Home Assistant REST API
+and draws only that value (entity name above, unit below); touch taps are
+ignored. The token is a long-lived access token stored in a `600` file
+(`HA_TOKEN_FILE`, default `~/.config/ha_token`) or in `HA_TOKEN`.
 
 ## Protocol
 
