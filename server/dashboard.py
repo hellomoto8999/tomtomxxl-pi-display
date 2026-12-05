@@ -472,16 +472,57 @@ def ha_sensor():
         print(f"ha: {e}", flush=True)
         return None, "", HA_ENTITY
 
-def render_sensor(value, unit, name):
+def sensor_color(value, unit):
+    if unit not in ("°C", "°F"):
+        return BONE
+    try:
+        t = float(value)
+    except (TypeError, ValueError):
+        return BONE
+    if t <= 5:
+        return (207, 226, 242)   # cold: pale ice
+    if t >= 25:
+        return AMBER             # warm
+    return BONE
+
+def render_sensor(value, unit):
     im = Image.new("RGB", (W, H), INK)
     d = ImageDraw.Draw(im)
+    # very subtle vertical ground
+    top, bot = (11, 15, 21), (7, 9, 12)
+    for y in range(H):
+        k = y / max(1, H - 1)
+        d.line([(0, y), (W, y)],
+               fill=(round(top[0] + (bot[0] - top[0]) * k),
+                     round(top[1] + (bot[1] - top[1]) * k),
+                     round(top[2] + (bot[2] - top[2]) * k)))
     txt = value if value not in (None, "") else "—"
-    size = S(110) if len(txt) <= 4 else S(84) if len(txt) <= 6 else S(60)
-    d.text((W // 2, H // 2 + S(8)), txt, font=font(size), fill=BONE, anchor="mm")
+    is_temp = unit in ("°C", "°F")
+    col = sensor_color(value, unit) if txt != "—" else INK_PAL["dim"]
+    size = S(150) if len(txt) <= 4 else S(110) if len(txt) <= 6 else S(80)
+    f = font(size)
+    x0, ybase = S(28), S(206)
+    d.text((x0, ybase), txt, font=f, fill=col, anchor="ls")
+    try:
+        utop = d.textbbox((x0, ybase), txt, font=f, anchor="ls")[1]
+    except Exception:
+        utop = ybase - int(size * 0.72)
     if unit:
-        d.text((W // 2, H // 2 + S(66)), unit, font=font(S(26)), fill=AMBER, anchor="mm")
-    d.text((W // 2, S(18)), name[:44], font=font(S(9)),
-           fill=INK_PAL["dim"], anchor="mm")
+        d.text((x0 + f.getlength(txt) + S(8), utop), unit,
+               font=font(S(30)), fill=AMBER, anchor="lt")
+    # hairline + label-free scale (-20..40 °C): the marker is the value
+    d.rectangle([S(28), S(224), W - S(28), S(224)], fill=(30, 37, 46))
+    if is_temp:
+        d.rectangle([S(28), S(244), W - S(28), S(244)], fill=(24, 30, 38))
+        d.rectangle([S(28), S(240), S(28), S(248)], fill=(40, 49, 60))
+        d.rectangle([W - S(28), S(240), W - S(28), S(248)], fill=(40, 49, 60))
+        if txt != "—":
+            try:
+                t = max(-20.0, min(40.0, float(value)))
+                mx = S(28) + int((t + 20.0) / 60.0 * (W - 2 * S(28)))
+                d.ellipse([mx - S(3), S(244) - S(3), mx + S(3), S(244) + S(3)], fill=col)
+            except (TypeError, ValueError):
+                pass
     return im
 
 def ha_loop(s, xres, yres):
@@ -521,7 +562,7 @@ def ha_loop(s, xres, yres):
                 return
             next_hb = now + 5.0
         if dirty or frame_prev is None:
-            frame = pack565(render_sensor(val, unit, name))
+            frame = pack565(render_sensor(val, unit))
             try:
                 if frame_prev is None:
                     s.sendall(full_msg(frame))

@@ -201,9 +201,11 @@ HA_POLL=15
 ### Single-sensor mode (Home Assistant)
 
 With `HA_ONLY=1` the Pi polls `HA_ENTITY` through the Home Assistant REST API
-and draws only that value (entity name above, unit below); touch taps are
-ignored. The token is a long-lived access token stored in a `600` file
-(`HA_TOKEN_FILE`, default `~/.config/ha_token`) or in `HA_TOKEN`.
+and draws only that value: a large left-aligned figure, the unit as a
+superscript, a hairline and, for `°C`/`°F`, a label-free scale (pale ice at
+≤5, amber at ≥25). Touch taps are ignored. The token is a long-lived access
+token stored in a `600` file (`HA_TOKEN_FILE`, default `~/.config/ha_token`) or
+in `HA_TOKEN`.
 
 ## Protocol
 
