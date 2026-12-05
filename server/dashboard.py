@@ -498,7 +498,7 @@ def ha_loop(s, xres, yres):
         now = time.time()
         if now >= next_poll:
             nv, nu, nn = ha_sensor()
-            if (nv, nu) != (val, unit):
+            if nv is not None and (nv, nu) != (val, unit):
                 val, unit, name = nv, nu, nn
                 dirty = True
                 print(f"ha: {name} = {val} {unit}", flush=True)
