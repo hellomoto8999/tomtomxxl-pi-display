@@ -193,7 +193,8 @@ def touch_row(d, y, label, value, on, pal, f_label, f_val, dot_right=False,
                fill=pal["primary"] if on else pal["dim"], anchor="ls",
                stroke_width=stroke, stroke_fill=stroke_fill)
 
-def render(cpu, ram, temp, bg=None, now=None, level=None, radio_on=False, volume=60):
+def render(cpu, ram, temp, bg=None, now=None, level=None, radio_on=False, volume=60,
+           ext=None, ext_unit="°C"):
     lt = time.localtime(now)
     photo = bg is not None
     if photo:
@@ -216,6 +217,11 @@ def render(cpu, ram, temp, bg=None, now=None, level=None, radio_on=False, volume
     rows = [("CPU", f"{cpu:.0f}", "%", cpu / 100.0, cpu >= 85),
             ("RAM", f"{ram:.0f}", "%", ram / 100.0, ram >= 90),
             ("TEMP", f"{temp:.1f}", "°C", temp / 100.0, temp >= 70)]
+    if HA_ENTITY:
+        ev = f"{ext:.1f}" if ext is not None else "—"
+        ef = max(0.0, min(1.0, (ext + 20.0) / 60.0)) if ext is not None else 0.0
+        rows.append(("EXT", ev, ext_unit or "°C", ef,
+                     ext is not None and ext >= 30))
     for i, (name, num, unit, frac, hot) in enumerate(rows):
         metric(d, VX, RM, S(30 + 22 * i), name, num, unit, frac, hot,
                pal, f_label, f_value, f_unit, stroke=st, stroke_fill=stf)
@@ -645,6 +651,8 @@ def main():
         print(f"immich active: new photo every {IMMICH_INTERVAL/60:.0f} min", flush=True)
     bg = None
     next_photo = 0.0
+    ext_val, ext_unit = None, "°C"
+    next_ext = 0.0
 
     def on_touch(x, y):
         nonlocal manual, dirty, volume
@@ -673,6 +681,18 @@ def main():
 
     while True:
         st = time.time(); now = st
+
+        if HA_ENTITY and now >= next_ext:
+            ev, eu, _ = ha_sensor()
+            try:
+                evf = float(ev) if ev not in (None, "", "unknown", "unavailable") else None
+            except (TypeError, ValueError):
+                evf = None
+            eu = eu or "°C"
+            if evf != ext_val or eu != ext_unit:
+                ext_val, ext_unit = evf, eu
+                dirty = True
+            next_ext = now + HA_POLL
 
         # day/night schedule transition
         sch = backlight_level()
@@ -724,7 +744,7 @@ def main():
         if dirty:
             frame = pack565(render(cpu, ram, temp, bg, now=now,
                                    level=eff_level(), radio_on=radio.playing,
-                                   volume=volume))
+                                   volume=volume, ext=ext_val, ext_unit=ext_unit))
             if frame_prev is None:
                 s.sendall(full_msg(frame)); sent += len(frame)
             else:
