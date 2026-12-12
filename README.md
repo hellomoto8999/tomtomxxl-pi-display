@@ -208,7 +208,8 @@ token stored in a `600` file (`HA_TOKEN_FILE`, default `~/.config/ha_token`) or
 in `HA_TOKEN`.
 
 With `HA_ONLY=0` and `HA_ENTITY` set, the normal dashboard is unchanged except
-for a small `EXT` row in the stats rail showing the same entity (unit from HA).
+for the entity shown at the top-left in the clock typeface, at half the clock
+size (e.g. `1.5°C`).
 
 ## Protocol
 

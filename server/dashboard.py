@@ -217,14 +217,15 @@ def render(cpu, ram, temp, bg=None, now=None, level=None, radio_on=False, volume
     rows = [("CPU", f"{cpu:.0f}", "%", cpu / 100.0, cpu >= 85),
             ("RAM", f"{ram:.0f}", "%", ram / 100.0, ram >= 90),
             ("TEMP", f"{temp:.1f}", "°C", temp / 100.0, temp >= 70)]
-    if HA_ENTITY:
-        ev = f"{ext:.1f}" if ext is not None else "—"
-        ef = max(0.0, min(1.0, (ext + 20.0) / 60.0)) if ext is not None else 0.0
-        rows.append(("EXT", ev, ext_unit or "°C", ef,
-                     ext is not None and ext >= 30))
     for i, (name, num, unit, frac, hot) in enumerate(rows):
         metric(d, VX, RM, S(30 + 22 * i), name, num, unit, frac, hot,
                pal, f_label, f_value, f_unit, stroke=st, stroke_fill=stf)
+
+    # ---- external temperature, top-left (clock type, half size) -----------
+    if HA_ENTITY:
+        ev = f"{ext:.1f}{ext_unit or '°C'}" if ext is not None else "—"
+        d.text((M, S(48)), ev, font=font(S(32)), fill=pal["primary"],
+               anchor="ls", stroke_width=st, stroke_fill=stf)
 
     # ---- clock, sitting on the baseline -----------------------------------
     d.text((M, S(250)), time.strftime("%H:%M", lt), font=font(S(69)),
