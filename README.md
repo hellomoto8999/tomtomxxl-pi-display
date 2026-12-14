@@ -37,7 +37,8 @@ LIGHT / VOLUME / RADIO controls.*
   its REST API, refreshed every N minutes. Photos are shown whole with a soft
   blurred fill on the sides (`PHOTO_FIT=blur`), or letterboxed / cropped.
 * **Touch controls**: the resistive touchscreen sends taps to the Pi; `LIGHT` and
-  `VOLUME` rows have `−` / `+` zones, `RADIO` toggles an internet radio.
+  `VOLUME` rows have `−` / `+` zones (the centre repeats the last step, since the
+  panel's x jitter would flip the direction), `RADIO` toggles an internet radio.
 * **Internet radio** (e.g. Radio Deejay): the Pi decodes the stream with `ffmpeg`
   and streams raw PCM to the TomTom; the volume is a software gain in 10 % steps.
 * **Single-sensor mode** (optional): replaces the dashboard with one Home

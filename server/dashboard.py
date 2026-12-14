@@ -654,9 +654,16 @@ def main():
     next_photo = 0.0
     ext_val, ext_unit = None, "°C"
     next_ext = 0.0
+    vol_dir, light_dir = 1, 1
+
+    def step_dir(x, last):
+        m = (RX + RM) // 2
+        if abs(x - m) <= S(20):
+            return last          # centre jitter: repeat the last step
+        return 1 if x > m else -1
 
     def on_touch(x, y):
-        nonlocal manual, dirty, volume
+        nonlocal manual, dirty, volume, vol_dir, light_dir
         y = int(round(y * TOUCH_Y_SCALE + TOUCH_Y_OFFSET))
         print(f"tap {x},{y}", flush=True)
         if RADIO_HIT[0] <= x < RADIO_HIT[2] and RADIO_HIT[1] <= y < RADIO_HIT[3]:
@@ -664,17 +671,17 @@ def main():
             dirty = True
             return
         if VOLUME_HIT[0] <= x < VOLUME_HIT[2] and VOLUME_HIT[1] <= y < VOLUME_HIT[3]:
-            mid = (RX + RM) // 2
-            volume = max(0, min(100, volume + (10 if x >= mid else -10)))
+            vol_dir = step_dir(x, vol_dir)
+            volume = max(0, min(100, volume + 10 * vol_dir))
             radio.volume = volume
             print(f"volume -> {volume}", flush=True)
             dirty = True
             return
         if LIGHT_HIT[0] <= x < LIGHT_HIT[2] and LIGHT_HIT[1] <= y < LIGHT_HIT[3]:
-            mid = (RX + RM) // 2
+            light_dir = step_dir(x, light_dir)
             cur = eff_level()
             i = LEVELS.index(cur) if cur in LEVELS else 0
-            i = min(len(LEVELS) - 1, i + 1) if x >= mid else max(0, i - 1)
+            i = min(len(LEVELS) - 1, i + 1) if light_dir > 0 else max(0, i - 1)
             manual = LEVELS[i]
             send_level(manual)
             dirty = True
